@@ -5,6 +5,7 @@
 > **Red Agent attacks. Blue Agent patches. An independent Verifier proves the fix.**
 
 Built from scratch for **ForgeHacks December 2026** (`AI + Cybersecurity` Track · Multi-Agent Orchestration).
+**Repository:** https://github.com/prabhattopi/agentred
 
 AgentRed is an adversarial AI security gym designed for rapid AI-assisted ("vibe-coded") apps. Instead of acting like another passive LLM wrapper or noisy linter, AgentRed pairs a **deterministic CWE/OWASP static analysis engine** with **collaborating Red, Blue, and Verifier agents** to map harmless proof-of-concept exploit paths, synthesize minimal surgical patches, visualize **Before → After** attack-chain mitigation in an interactive graph, and **prove risk reduction with real syntax and re-scan verification**.
 
@@ -103,7 +104,7 @@ agentred/
 
 ### 1. Clone & Install
 ```bash
-git clone https://github.com/<your-username>/agentred.git
+git clone https://github.com/prabhattopi/agentred.git
 cd agentred
 npm install
 ```
