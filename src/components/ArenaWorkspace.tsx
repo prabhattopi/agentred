@@ -21,9 +21,13 @@ import type {
   VerifierOutput,
 } from "@/types/security";
 import { AgentFeed, type AgentStepState } from "@/components/AgentFeed";
+import { HistoryDrawer } from "@/components/HistoryDrawer";
 import { Navbar } from "@/components/Navbar";
 import { ResultsTabs } from "@/components/ResultsTabs";
 import { ScoreGauge } from "@/components/ScoreGauge";
+
+const HISTORY_STORAGE_KEY = "agentred_history_v1";
+const MAX_HISTORY_ITEMS = 15;
 
 const INITIAL_STEPS: AgentStepState[] = [
   {
@@ -73,10 +77,12 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
   const [scanAfter, setScanAfter] = useState<ScanReport | null>(null);
   const [verifier, setVerifier] = useState<VerifierOutput | null>(null);
   const [lastResult, setLastResult] = useState<ArenaResult | null>(null);
+  const [history, setHistory] = useState<ArenaResult[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sync live health endpoint so client reflects runtime provider configuration.
+  // Sync live health endpoint and hydrate local audit history asynchronously.
   useEffect(() => {
     fetch("/api/health")
       .then((r) => (r.ok ? r.json() : null))
@@ -86,7 +92,85 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
       .catch(() => {
         // Keep SSR-passed initial providers
       });
+
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as ArenaResult[];
+          if (Array.isArray(parsed)) setHistory(parsed.slice(0, MAX_HISTORY_ITEMS));
+        }
+      } catch {
+        // Ignore malformed local storage data
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, []);
+
+  const persistHistory = (next: ArenaResult[]) => {
+    setHistory(next);
+    try {
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Storage quota full or disabled
+    }
+  };
+
+  const appendHistory = (entry: ArenaResult) => {
+    setHistory((prev) => {
+      const next = [entry, ...prev].slice(0, MAX_HISTORY_ITEMS);
+      try {
+        window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Storage quota full or disabled
+      }
+      return next;
+    });
+  };
+
+  const restoreHistoryItem = (item: ArenaResult) => {
+    setSelectedPresetId("custom");
+    setTitle(item.title);
+    setCode(item.originalCode);
+    setErrorMsg(null);
+    setScanBefore(item.scanBefore);
+    setRed(item.red);
+    setBlue(item.blue);
+    setScanAfter(item.scanAfter);
+    setVerifier(item.verifier);
+    setLastResult(item);
+    setSteps([
+      {
+        role: "scanner",
+        title: "Static Scanner",
+        status: "done",
+        detail: `${item.scanBefore.findings.length} finding(s) · Risk ${item.scanBefore.riskScore}/100`,
+        meta: `Grade ${item.scanBefore.securityGrade}`,
+      },
+      {
+        role: "red",
+        title: "Red Agent",
+        status: "done",
+        detail: `${item.red.exploitPaths.length} exploit path(s) mapped`,
+        meta: `${item.red.provider} · ${item.red.model}`,
+      },
+      {
+        role: "blue",
+        title: "Blue Agent",
+        status: "done",
+        detail: `${item.blue.changes.length} surgical patch(es) generated`,
+        meta: `${item.blue.provider} · ${item.blue.model}`,
+      },
+      {
+        role: "verifier",
+        title: "Verifier Judge",
+        status: "done",
+        detail: `${item.verifier.verdict.toUpperCase()} · ${item.verifier.beforeScore} → ${item.verifier.afterScore}`,
+        meta: `Syntax: ${item.verifier.syntaxCheckPassed ? "PASS" : "FAIL"}`,
+      },
+    ]);
+  };
 
   const lineNumbers = useMemo(() => {
     const total = Math.max(1, code.split(/\r?\n/).length);
@@ -246,6 +330,7 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
             });
           } else if (event.type === "complete") {
             setLastResult(event.payload);
+            appendHistory(event.payload);
           } else if (event.type === "error") {
             throw new Error(event.message);
           }
@@ -260,7 +345,12 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
 
   return (
     <div className="bg-tactical-grid flex min-h-screen flex-col">
-      <Navbar providers={providers} isRunning={isRunning} />
+      <Navbar
+        providers={providers}
+        isRunning={isRunning}
+        historyCount={history.length}
+        onOpenHistory={() => setHistoryOpen(true)}
+      />
 
       <main className="mx-auto w-full max-w-[1520px] flex-1 px-4 py-6 sm:px-6">
         {/* Hero strip */}
@@ -387,6 +477,12 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
                     setCode(e.target.value);
                     setSelectedPresetId("custom");
                   }}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isRunning) {
+                      e.preventDefault();
+                      void runArena();
+                    }
+                  }}
                   spellCheck={false}
                   aria-label="Source code editor"
                   wrap="off"
@@ -479,6 +575,33 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
           </section>
         </div>
       </main>
+
+      <footer className="border-t border-slate-800/70 bg-[#07090e]/80 px-4 py-3.5 text-center text-[11px] text-slate-500 sm:px-6">
+        Built for authorized educational &amp; defensive code review · Zero user code persisted on servers · Tip: press{" "}
+        <kbd className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+          Ctrl/⌘ + Enter
+        </kbd>{" "}
+        to launch the arena
+      </footer>
+
+      <HistoryDrawer
+        open={historyOpen}
+        items={history}
+        onClose={() => setHistoryOpen(false)}
+        onRestore={restoreHistoryItem}
+        onDelete={(id) =>
+          setHistory((prev) => {
+            const next = prev.filter((item) => item.id !== id);
+            try {
+              window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+            } catch {
+              // Storage quota full or disabled
+            }
+            return next;
+          })
+        }
+        onClear={() => persistHistory([])}
+      />
     </div>
   );
 }

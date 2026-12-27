@@ -274,7 +274,7 @@ export function runDeterministicRedAgent(scan: ScanReport): RedAgentOutput {
       id: "e-attacker-input",
       source: "attacker",
       target: "input-boundary",
-      label: "Crafted payload",
+      label: "Payload",
       status: "vulnerable",
     },
   ];

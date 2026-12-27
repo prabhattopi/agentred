@@ -175,7 +175,7 @@ export function AttackGraphView({
       grouped.set(col, list);
     }
 
-    const colX = [20, 260, 505, 760];
+    const colX = [20, 305, 595, 880];
     const rowGap = 118;
 
     const layoutNodes: Array<Node<SecurityNodeData>> = [];
@@ -311,7 +311,7 @@ export function AttackGraphView({
           edges={rfEdges}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: 0.22 }}
+          fitViewOptions={{ padding: 0.16 }}
           minZoom={0.45}
           maxZoom={1.5}
           nodesDraggable

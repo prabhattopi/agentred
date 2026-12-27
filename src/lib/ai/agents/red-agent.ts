@@ -61,7 +61,7 @@ Return STRICT JSON matching this exact shape:
     }
   ]
 }
-Keep payloads strictly harmless, defensive, and educational. Do not output markdown fences.`;
+Keep payloads strictly harmless, defensive, and educational. Do not output markdown fences or unescaped double quotes inside JSON string values (use single quotes inside text/payload strings).`;
 
 export async function runRedAgent(
   code: string,

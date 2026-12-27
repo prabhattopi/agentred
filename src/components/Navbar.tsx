@@ -1,14 +1,21 @@
 "use client";
 
-import { Activity, ShieldAlert, Sparkles } from "lucide-react";
+import { Activity, History, ShieldAlert, Sparkles } from "lucide-react";
 import type { ActiveProvider } from "@/lib/env";
 
 interface NavbarProps {
   providers: ActiveProvider[];
   isRunning: boolean;
+  historyCount: number;
+  onOpenHistory: () => void;
 }
 
-export function Navbar({ providers, isRunning }: NavbarProps) {
+export function Navbar({
+  providers,
+  isRunning,
+  historyCount,
+  onOpenHistory,
+}: NavbarProps) {
   const primaryProvider = providers[0] ?? "deterministic";
   const isLiveAi = primaryProvider !== "deterministic";
 
@@ -59,7 +66,21 @@ export function Navbar({ providers, isRunning }: NavbarProps) {
             </span>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-3 py-1 text-[11px] font-medium text-rose-200">
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/90 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-white"
+          >
+            <History className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="hidden sm:inline">History</span>
+            {historyCount > 0 && (
+              <span className="rounded-full bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                {historyCount}
+              </span>
+            )}
+          </button>
+
+          <span className="hidden items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-3 py-1 text-[11px] font-medium text-rose-200 sm:inline-flex">
             <Sparkles className="h-3 w-3 text-rose-400" />
             ForgeHacks &apos;26
           </span>

@@ -10,15 +10,15 @@ import { z } from "zod";
  */
 const serverEnvSchema = z.object({
   GROQ_API_KEY: z.string().trim().optional().default(""),
-  GROQ_MODEL: z.string().trim().min(1).default("llama-3.3-70b-versatile"),
+  GROQ_MODEL: z.string().trim().min(1).default("openai/gpt-oss-20b"),
   GEMINI_API_KEY: z.string().trim().optional().default(""),
-  GEMINI_MODEL: z.string().trim().min(1).default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.5-flash-lite"),
   OPENROUTER_API_KEY: z.string().trim().optional().default(""),
   OPENROUTER_MODEL: z
     .string()
     .trim()
     .min(1)
-    .default("meta-llama/llama-3.3-70b-instruct:free"),
+    .default("openai/gpt-oss-20b:free"),
   NEXT_PUBLIC_APP_URL: z.string().trim().default("http://localhost:3000"),
 });
 

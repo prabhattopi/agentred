@@ -17,18 +17,35 @@ const PROVIDER_TIMEOUT_MS = 22_000;
 function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
   const fencedMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
-  const candidate = fencedMatch ? fencedMatch[1].trim() : trimmed;
+  let candidate = fencedMatch ? fencedMatch[1].trim() : trimmed;
 
-  try {
-    return JSON.parse(candidate);
-  } catch {
-    const start = candidate.indexOf("{");
-    const end = candidate.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      return JSON.parse(candidate.slice(start, end + 1));
+  const tryParse = (text: string) => {
+    try {
+      return { ok: true as const, value: JSON.parse(text) };
+    } catch {
+      return { ok: false as const };
     }
-    throw new Error("Model response did not contain valid JSON.");
+  };
+
+  let attempt = tryParse(candidate);
+  if (attempt.ok) return attempt.value;
+
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    candidate = candidate.slice(start, end + 1);
+    attempt = tryParse(candidate);
+    if (attempt.ok) return attempt.value;
+
+    // Light repair for common LLM formatting glitches (trailing commas / smart quotes)
+    const repaired = candidate
+      .replace(/,\s*([}\]])/g, "$1")
+      .replace(/[\u201C\u201D]/g, '"');
+    attempt = tryParse(repaired);
+    if (attempt.ok) return attempt.value;
   }
+
+  throw new Error("Model response did not contain valid JSON.");
 }
 
 function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
@@ -47,6 +64,123 @@ function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
         reject(err);
       });
   });
+}
+
+export interface LlmTextResult {
+  provider: Exclude<ProviderUsed, "deterministic">;
+  model: string;
+  text: string;
+}
+
+/**
+ * Calls configured free-tier LLM providers and returns raw text output.
+ * Ideal when returning source code patches where JSON string-escaping
+ * of quotes, regexes, and backslashes frequently breaks LLM parsers.
+ */
+export async function generateText(
+  systemPrompt: string,
+  userPrompt: string,
+  options?: { temperature?: number; maxTokens?: number }
+): Promise<LlmTextResult | null> {
+  const env = getServerEnv();
+  const temperature = options?.temperature ?? 0.1;
+  const maxTokens = options?.maxTokens ?? 4096;
+
+  if (env.GROQ_API_KEY) {
+    try {
+      const groq = new Groq({ apiKey: env.GROQ_API_KEY });
+      const completion = await withTimeout(
+        groq.chat.completions.create({
+          model: env.GROQ_MODEL,
+          temperature,
+          max_tokens: maxTokens,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        }),
+        "Groq"
+      );
+      const text = completion.choices[0]?.message?.content;
+      if (text) {
+        return { provider: "groq", model: env.GROQ_MODEL, text };
+      }
+    } catch (err) {
+      console.warn(
+        "[AgentRed AI] Groq text fallback triggered:",
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  if (env.GEMINI_API_KEY) {
+    try {
+      const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: env.GEMINI_MODEL,
+          contents: userPrompt,
+          config: {
+            systemInstruction: systemPrompt,
+            temperature,
+          },
+        }),
+        "Gemini"
+      );
+      const text = response.text;
+      if (text) {
+        return { provider: "gemini", model: env.GEMINI_MODEL, text };
+      }
+    } catch (err) {
+      console.warn(
+        "[AgentRed AI] Gemini text fallback triggered:",
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  if (env.OPENROUTER_API_KEY) {
+    try {
+      const res = await withTimeout(
+        fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": env.NEXT_PUBLIC_APP_URL,
+            "X-Title": "AgentRed Security Gym",
+          },
+          body: JSON.stringify({
+            model: env.OPENROUTER_MODEL,
+            temperature,
+            max_tokens: maxTokens,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
+          }),
+        }),
+        "OpenRouter"
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const text = data.choices?.[0]?.message?.content;
+        if (text) {
+          return { provider: "openrouter", model: env.OPENROUTER_MODEL, text };
+        }
+      }
+    } catch (err) {
+      console.warn(
+        "[AgentRed AI] OpenRouter text fallback triggered:",
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -73,9 +207,12 @@ export async function generateStructuredJson(
         groq.chat.completions.create({
           model: env.GROQ_MODEL,
           temperature,
-          response_format: { type: "json_object" },
+          max_tokens: 6144,
           messages: [
-            { role: "system", content: systemPrompt },
+            {
+              role: "system",
+              content: `${systemPrompt}\n\nIMPORTANT: Output ONLY a raw valid JSON object. Do not include commentary or markdown fences.`,
+            },
             { role: "user", content: userPrompt },
           ],
         }),
