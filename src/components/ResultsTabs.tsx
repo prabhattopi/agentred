@@ -7,6 +7,8 @@ import {
   Copy,
   Crosshair,
   FileCode2,
+  GitCompareArrows,
+  Network,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
@@ -18,15 +20,20 @@ import type {
   Severity,
   VerifierOutput,
 } from "@/types/security";
+import { AttackGraphView } from "@/components/AttackGraphView";
+import { PatchDiffViewer } from "@/components/PatchDiffViewer";
 
-type ResultTab = "findings" | "red" | "blue" | "verifier";
+type ResultTab = "graph" | "diff" | "findings" | "red" | "blue" | "verifier";
 
 interface ResultsTabsProps {
+  title: string;
+  originalCode: string;
   scanBefore: ScanReport | null;
   red: RedAgentOutput | null;
   blue: BlueAgentOutput | null;
   verifier: VerifierOutput | null;
   scanAfter: ScanReport | null;
+  onApplyPatch: (patchedCode: string) => void;
 }
 
 const SEVERITY_BADGE: Record<Severity, string> = {
@@ -36,12 +43,19 @@ const SEVERITY_BADGE: Record<Severity, string> = {
   low: "border-sky-500/40 bg-sky-500/15 text-sky-300",
 };
 
+function cleanTicks(text: string): string {
+  return text.replace(/`/g, "");
+}
+
 export function ResultsTabs({
+  title,
+  originalCode,
   scanBefore,
   red,
   blue,
   verifier,
   scanAfter,
+  onApplyPatch,
 }: ResultsTabsProps) {
   const [activeTab, setActiveTab] = useState<ResultTab>("findings");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -58,7 +72,7 @@ export function ResultsTabs({
 
   if (!scanBefore) {
     return (
-      <div className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-[#090d16]/70 p-8 text-center">
+      <div className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-[#090d16]/70 p-8 text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/80 text-slate-400">
           <FileCode2 className="h-6 w-6" />
         </div>
@@ -68,7 +82,7 @@ export function ResultsTabs({
         <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-400">
           Pick one of the vibe-coded vulnerable labs on the left (or paste your own code)
           and hit <span className="font-semibold text-rose-300">Launch Red vs Blue Arena</span>{" "}
-          to stream live exploit paths, surgical patches, and verified security scores.
+          to stream interactive attack graphs, surgical diffs, and verified security scores.
         </p>
       </div>
     );
@@ -82,32 +96,51 @@ export function ResultsTabs({
     disabled?: boolean;
   }> = [
     {
+      id: "graph",
+      label: "Attack Graph",
+      icon: Network,
+      count: red?.attackNodes.length,
+      disabled: !red,
+    },
+    {
+      id: "diff",
+      label: "Patch Diff",
+      icon: GitCompareArrows,
+      count: blue?.changes.length,
+      disabled: !blue,
+    },
+    {
       id: "findings",
-      label: "Static Findings",
+      label: "Findings",
       icon: AlertTriangle,
       count: scanBefore.findings.length,
     },
     {
       id: "red",
-      label: "Red Agent PoCs",
+      label: "Red PoCs",
       icon: Crosshair,
       count: red?.exploitPaths.length,
       disabled: !red,
     },
     {
       id: "blue",
-      label: "Blue Agent Fixes",
+      label: "Blue Fixes",
       icon: Wrench,
       count: blue?.changes.length,
       disabled: !blue,
     },
     {
       id: "verifier",
-      label: "Verifier Report",
+      label: "PR Report",
       icon: ShieldCheck,
       disabled: !verifier,
     },
   ];
+
+  // Auto-resolve disabled active tab cleanly without needing an effect.
+  const currentTab: ResultTab =
+    tabs.find((t) => t.id === activeTab && !t.disabled)?.id ??
+    (red ? "graph" : "findings");
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-800/90 bg-[#0b0f18]/90">
@@ -115,7 +148,7 @@ export function ResultsTabs({
       <div className="flex flex-wrap items-center gap-1 border-b border-slate-800/80 bg-[#080b12] p-1.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const active = activeTab === tab.id;
+          const active = currentTab === tab.id;
           return (
             <button
               key={tab.id}
@@ -123,9 +156,9 @@ export function ResultsTabs({
               disabled={tab.disabled}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all",
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all",
                 active
-                  ? "bg-slate-800/90 text-white shadow-sm"
+                  ? "bg-slate-800/95 text-white shadow-sm ring-1 ring-slate-700"
                   : "text-slate-400 hover:bg-slate-900 hover:text-slate-200",
                 tab.disabled && "cursor-not-allowed opacity-40 hover:bg-transparent"
               )}
@@ -143,8 +176,29 @@ export function ResultsTabs({
       </div>
 
       {/* Tab Content */}
-      <div className="max-h-[500px] overflow-y-auto p-4">
-        {activeTab === "findings" && (
+      <div className="max-h-[540px] overflow-y-auto p-4">
+        {currentTab === "graph" && red && (
+          <AttackGraphView
+            nodes={red.attackNodes}
+            edges={red.attackEdges}
+            verifier={verifier}
+          />
+        )}
+
+        {currentTab === "diff" && blue && (
+          <PatchDiffViewer
+            title={title}
+            originalCode={originalCode}
+            blue={blue}
+            red={red}
+            scanBefore={scanBefore}
+            scanAfter={scanAfter}
+            verifier={verifier}
+            onApplyPatch={onApplyPatch}
+          />
+        )}
+
+        {currentTab === "findings" && (
           <div className="space-y-3">
             {scanBefore.findings.length === 0 ? (
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
@@ -180,7 +234,7 @@ export function ResultsTabs({
                     {f.title}
                   </h4>
                   <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                    {f.description}
+                    {cleanTicks(f.description)}
                   </p>
 
                   <pre className="mt-2.5 overflow-x-auto rounded-lg border border-rose-500/20 bg-rose-950/20 px-3 py-2 font-mono text-[11px] text-rose-200">
@@ -189,7 +243,7 @@ export function ResultsTabs({
 
                   <p className="mt-2 text-[11px] text-emerald-300/90">
                     <span className="font-semibold text-emerald-400">Fix Hint:</span>{" "}
-                    {f.fixHint}
+                    {cleanTicks(f.fixHint)}
                   </p>
                 </div>
               ))
@@ -197,10 +251,10 @@ export function ResultsTabs({
           </div>
         )}
 
-        {activeTab === "red" && red && (
+        {currentTab === "red" && red && (
           <div className="space-y-3">
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-rose-300">
                   Red Agent Summary · {red.provider} / {red.model}
                 </span>
@@ -252,7 +306,7 @@ export function ResultsTabs({
           </div>
         )}
 
-        {activeTab === "blue" && blue && (
+        {currentTab === "blue" && blue && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-3.5">
               <div>
@@ -302,7 +356,7 @@ export function ResultsTabs({
           </div>
         )}
 
-        {activeTab === "verifier" && verifier && (
+        {currentTab === "verifier" && verifier && (
           <div className="space-y-3">
             <div
               className={cn(

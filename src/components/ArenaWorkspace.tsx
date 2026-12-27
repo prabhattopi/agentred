@@ -389,7 +389,8 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
                   }}
                   spellCheck={false}
                   aria-label="Source code editor"
-                  className="min-w-0 flex-1 resize-none bg-transparent p-3 font-mono text-xs leading-6 text-slate-200 outline-none placeholder:text-slate-600"
+                  wrap="off"
+                  className="min-w-0 flex-1 resize-none overflow-x-auto whitespace-pre bg-transparent p-3 font-mono text-xs leading-6 text-slate-200 outline-none placeholder:text-slate-600"
                   placeholder="// Paste JavaScript, TypeScript, or Python code here..."
                 />
               </div>
@@ -463,11 +464,17 @@ export function ArenaWorkspace({ initialProviders }: ArenaWorkspaceProps) {
             )}
 
             <ResultsTabs
+              title={title}
+              originalCode={lastResult?.originalCode ?? code}
               scanBefore={scanBefore}
               red={red}
               blue={blue}
               verifier={verifier}
               scanAfter={scanAfter}
+              onApplyPatch={(patched) => {
+                setCode(patched);
+                setSelectedPresetId("custom");
+              }}
             />
           </section>
         </div>

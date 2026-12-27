@@ -41,3 +41,27 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #3b4a63;
 }
+
+/* Dark theme styling for React Flow controls */
+.agentred-flow .react-flow__controls {
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0f18;
+}
+.agentred-flow .react-flow__controls-button {
+  background: #0b0f18;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+  fill: #cbd5e1;
+}
+.agentred-flow .react-flow__controls-button:hover {
+  background: #172033;
+}
+.agentred-flow .react-flow__attribution {
+  background: rgba(7, 9, 14, 0.75);
+  color: #64748b;
+  font-size: 9px;
+}
+.agentred-flow .react-flow__attribution a {
+  color: #94a3b8;
+}
