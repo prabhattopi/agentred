@@ -189,11 +189,13 @@ export function checkBasicSyntax(
     return { passed: true };
   }
 
-  // Track braces/parens/brackets outside quotes and line comments.
+  // Track braces/parens/brackets outside quotes, comments, and simple regex literals.
   const stack: string[] = [];
   const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
   let quote: "'" | '"' | "`" | null = null;
   let inLineComment = false;
+  let inRegex = false;
+  let inCharClass = false;
 
   for (let i = 0; i < code.length; i++) {
     const ch = code[i];
@@ -205,6 +207,18 @@ export function checkBasicSyntax(
       continue;
     }
 
+    if (inRegex) {
+      if (ch === "\n") {
+        inRegex = false;
+        inCharClass = false;
+      } else if (prev !== "\\") {
+        if (ch === "[") inCharClass = true;
+        else if (ch === "]") inCharClass = false;
+        else if (ch === "/" && !inCharClass) inRegex = false;
+      }
+      continue;
+    }
+
     if (quote) {
       if (ch === quote && prev !== "\\") quote = null;
       continue;
@@ -213,6 +227,15 @@ export function checkBasicSyntax(
     if (ch === "/" && next === "/") {
       inLineComment = true;
       continue;
+    }
+
+    if (ch === "/" && next !== "*" && next !== "/") {
+      const lookback = code.slice(Math.max(0, i - 16), i).trimEnd();
+      const lastChar = lookback.at(-1) ?? "";
+      if (/[=(,:!&|?[{;^~+-]/.test(lastChar) || lookback === "") {
+        inRegex = true;
+        continue;
+      }
     }
 
     if (ch === "'" || ch === '"' || ch === "`") {
